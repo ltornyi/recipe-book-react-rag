@@ -8,11 +8,15 @@ import {
   CircularProgress,
   Button,
   Alert,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from "@mui/material";
 import { DataGrid } from '@mui/x-data-grid';
 import type { GridColDef } from '@mui/x-data-grid';
-import {fetchRecipes, createRecipe, updateRecipe, deleteRecipe } from "../api/recipes";
-import type { RecipeSummary } from "../api/recipes";
+import {fetchRecipes, createRecipe, updateRecipe, deleteRecipe, importRecipeFromUrl } from "../api/recipes";
+import type { RecipeSummary, ImportedRecipe } from "../api/recipes";
 import RecipeFormDialog from "../components/RecipeFormDialog";
 
 export function meta({}: Route.MetaArgs) {
@@ -65,10 +69,36 @@ export default function RecipesPage() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<any | null>(null);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importUrl, setImportUrl] = useState("");
+  const [importLoading, setImportLoading] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importMessage, setImportMessage] = useState<string | null>(null);
 
   const handleRowDoubleClick = (params: any) => {
     setEditing(params.row);
     setDialogOpen(true);
+  };
+
+  const handleImportRecipe = async () => {
+    setImportLoading(true);
+    setImportError(null);
+    setImportMessage(null);
+    try {
+      const recipe: ImportedRecipe | null = await importRecipeFromUrl(importUrl.trim());
+      if (!recipe) {
+        setImportMessage("No structured recipe was found on this webpage.");
+        return;
+      }
+      setEditing({ ...recipe, is_public: true });
+      setImportDialogOpen(false);
+      setDialogOpen(true);
+    } catch (err: any) {
+      console.error("Recipe import failed", err);
+      setImportError(err.message || "Recipe import failed");
+    } finally {
+      setImportLoading(false);
+    }
   };
 
   const handleSave = async (values: any) => {
@@ -133,16 +163,25 @@ export default function RecipesPage() {
           justifyContent: { xs: 'space-between', sm: 'flex-end' }
         }}>
           {loading && <CircularProgress size={24} />}
-          <Button 
-            variant="contained" 
-            onClick={() => { setEditing(null); setDialogOpen(true); }}
-            sx={{ 
-              width: { xs: '100%', sm: 'auto' },
-              minWidth: { xs: 'auto', sm: 120 }
-            }}
-          >
-            New Recipe
-          </Button>
+          <Box sx={{ display: "flex", gap: 1, flexDirection: { xs: "column", sm: "row" }, width: { xs: "100%", sm: "auto" } }}>
+            <Button
+              variant="outlined"
+              onClick={() => { setImportUrl(""); setImportError(null); setImportMessage(null); setImportDialogOpen(true); }}
+              sx={{ width: { xs: "100%", sm: "auto" } }}
+            >
+              Import from URL
+            </Button>
+            <Button
+              variant="contained"
+              onClick={() => { setEditing(null); setDialogOpen(true); }}
+              sx={{
+                width: { xs: '100%', sm: 'auto' },
+                minWidth: { xs: 'auto', sm: 120 }
+              }}
+            >
+              New Recipe
+            </Button>
+          </Box>
         </Box>
       </Box>
 
@@ -184,6 +223,30 @@ export default function RecipesPage() {
         onSave={handleSave}
         onDelete={handleDelete}
       />
+      <Dialog open={importDialogOpen} onClose={() => !importLoading && setImportDialogOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Import recipe from webpage</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            margin="dense"
+            label="Webpage URL"
+            type="url"
+            value={importUrl}
+            onChange={(event) => { setImportUrl(event.target.value); setImportMessage(null); setImportError(null); }}
+            fullWidth
+            placeholder="https://example.com/recipe"
+            disabled={importLoading}
+          />
+          {importMessage && <Alert severity="info" sx={{ mt: 2 }}>{importMessage}</Alert>}
+          {importError && <Alert severity="error" sx={{ mt: 2 }}>{importError}</Alert>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setImportDialogOpen(false)} disabled={importLoading}>Cancel</Button>
+          <Button onClick={handleImportRecipe} variant="contained" disabled={importLoading || !importUrl.trim()}>
+            {importLoading ? <CircularProgress size={22} /> : "Find recipe"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

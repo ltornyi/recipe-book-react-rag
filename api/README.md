@@ -71,6 +71,13 @@ These are HTTP endpoints added under the Azure Functions app in `api/src/functio
   - Response: full recipe row including `ingredients` and `steps` (NCLOB fields)
   - Notes: private recipes (`is_public = 0`) require ownership.
 
+- **Import recipe from webpage**
+  - Method: `POST`
+  - Route: `/api/recipes/import`
+  - Body (JSON): `{ url }`
+  - Response: `{ found: true, recipe: { title, description, ingredients, steps, cuisine } }` or `{ found: false }`
+  - Notes: imports the first `Recipe` object found in an `application/ld+json` script. Only public HTTP(S) pages on standard ports are fetched; redirects are revalidated and limited, and the HTML response is capped at 2 MiB. The endpoint extracts data for the form and does not create a database record.
+
 - **Create recipe**
   - Method: `POST`
   - Route: `/api/recipes`
