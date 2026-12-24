@@ -4,6 +4,7 @@ import { ok, created, noContent, badRequest, serverError } from "../shared/respo
 import { tryGetUser } from "../shared/auth";
 import { generateEmbedding } from "../shared/openAI";
 import { deleteRecipeFromSearchIndex, SearchRecipe, storeRecipeInSearchIndex } from "../shared/search";
+import { importRecipeFromUrl, RecipeImportError } from "../shared/recipeImport";
 import * as ords from "../shared/ords";
 
 /**
@@ -40,6 +41,33 @@ export async function getRecipe(request: HttpRequest, context: InvocationContext
         return ok(row);
     } catch (err: any) {
         context.error("Unhandled error in getRecipe", err);
+        return serverError();
+    }
+}
+
+export async function importRecipe(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    try {
+        const { error } = tryGetUser(request);
+        if (error) return error;
+
+        let body: { url?: unknown };
+        try {
+            body = await request.json() as { url?: unknown };
+        } catch {
+            return badRequest({ error: "Invalid JSON body" });
+        }
+        if (typeof body?.url !== "string" || body.url.trim().length === 0 || body.url.length > 2048) {
+            return badRequest({ error: "A valid webpage URL is required." });
+        }
+
+        const recipe = await importRecipeFromUrl(body.url.trim());
+        return ok(recipe ? { found: true, recipe } : { found: false });
+    } catch (err) {
+        if (err instanceof RecipeImportError) {
+            if (err.status === 400) return badRequest({ error: err.message });
+            return { status: err.status, jsonBody: { error: err.message } };
+        }
+        context.error("Unhandled error in importRecipe", err);
         return serverError();
     }
 }
@@ -166,6 +194,13 @@ app.http('recipesGet', {
     methods: ['GET'],
     authLevel: 'anonymous',
     handler: getRecipe
+});
+
+app.http('recipesImport', {
+    route: "recipes/import",
+    methods: ['POST'],
+    authLevel: 'anonymous',
+    handler: importRecipe
 });
 
 app.http('recipesCreate', {
