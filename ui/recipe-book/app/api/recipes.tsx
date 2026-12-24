@@ -68,6 +68,29 @@ export interface CreateRecipeBody {
   is_public?: boolean;
 }
 
+export interface ImportedRecipe {
+  title: string;
+  description: string;
+  ingredients: string;
+  steps: string;
+  cuisine: string;
+}
+
+export async function importRecipeFromUrl(url: string): Promise<ImportedRecipe | null> {
+  const res = await fetch('/api/recipes/import', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Recipe import failed: ${res.status} ${res.statusText} ${text}`);
+  }
+  const data: { found: boolean; recipe?: ImportedRecipe } = await res.json();
+  return data.found ? data.recipe ?? null : null;
+}
+
 export async function createRecipe(body: CreateRecipeBody): Promise<{ recipe_id: number }>{
   const res = await fetch(`/api/recipes`, {
     method: 'POST',
